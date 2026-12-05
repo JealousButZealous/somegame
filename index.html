@@ -1,0 +1,1307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Idol Birthday Speedrun</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <div id="flash-overlay"></div>
+
+  <!-- LEFT MENU -->
+  <div id="sidebar">
+    <h2>ROSTER FILTER</h2>
+    <div class="roster-btn-row">
+      <button id="switch-gender-view" class="roster-action-btn gender-mode female-active" type="button">
+        LIST: FEMALE
+      </button>
+      <button id="toggle-gender-group" class="roster-action-btn" type="button">
+        DISABLE ALL FEMALE
+      </button>
+    </div>
+    <button id="toggle-all-roster" class="roster-action-btn" type="button">DISABLE ALL</button>
+    <input id="roster-search" type="search" placeholder="Search group or idol..." autocomplete="off">
+    <div id="roster-tree"></div>
+    <div id="roster-empty">No matching groups or idols.</div>
+  </div>
+
+  <!-- MAIN AREA -->
+  <div id="main">
+    <div id="top-bar">
+      <div class="toggles">
+        <button id="toggle-reset-date" class="toggle-pill" type="button">
+          Reset Jan 1, 2000: <span id="reset-date-label">OFF</span>
+        </button>
+        <button id="toggle-auto-next" class="toggle-pill" type="button">
+          Auto-Next (5s): <span id="auto-next-label">OFF</span>
+        </button>
+        <button id="toggle-skips" class="toggle-pill active" type="button">
+          Unlimited Skips: <span id="skips-label">ON</span>
+        </button>
+        <button id="toggle-nameless" class="toggle-pill" type="button">
+          Nameless: <span id="nameless-label">OFF</span>
+        </button>
+      </div>
+      <div id="stats">Streak: <span id="streak">0</span></div>
+    </div>
+
+    <div id="stage-layout">
+      <!-- LEFT ON PC / TOP ON MOBILE: 1:1 SQUARE IDOL PHOTO -->
+      <div id="idol-card">
+        <img id="idol-img" src="" alt="" referrerpolicy="no-referrer">
+        <div id="idol-name">Loading...</div>
+        <div id="idol-group"></div>
+      </div>
+
+      <!-- RIGHT ON PC / BOTTOM ON MOBILE -->
+      <div id="right-controls">
+        <div id="wheels">
+          <!-- MONTH -->
+          <div class="wheel-col">
+            <span class="key-hint">Prev: T</span>
+            <button class="mobile-arrow-btn" type="button" data-wheel="m" data-dir="-1" aria-label="Previous Month">▲</button>
+            <div class="wheel" id="wheel-month">
+              <div class="wheel-highlight"></div>
+              <div class="wheel-track" id="track-m"></div>
+            </div>
+            <button class="mobile-arrow-btn" type="button" data-wheel="m" data-dir="1" aria-label="Next Month">▼</button>
+            <span class="key-hint">Next: G</span>
+          </div>
+
+          <!-- DAY -->
+          <div class="wheel-col">
+            <span class="key-hint">Prev: Y</span>
+            <button class="mobile-arrow-btn" type="button" data-wheel="d" data-dir="-1" aria-label="Previous Day">▲</button>
+            <div class="wheel" id="wheel-day">
+              <div class="wheel-highlight"></div>
+              <div class="wheel-track" id="track-d"></div>
+            </div>
+            <button class="mobile-arrow-btn" type="button" data-wheel="d" data-dir="1" aria-label="Next Day">▼</button>
+            <span class="key-hint">Next: H</span>
+          </div>
+
+          <!-- YEAR -->
+          <div class="wheel-col">
+            <span class="key-hint">Prev: U</span>
+            <button class="mobile-arrow-btn" type="button" data-wheel="y" data-dir="-1" aria-label="Previous Year">▲</button>
+            <div class="wheel" id="wheel-year">
+              <div class="wheel-highlight"></div>
+              <div class="wheel-track" id="track-y"></div>
+            </div>
+            <button class="mobile-arrow-btn" type="button" data-wheel="y" data-dir="1" aria-label="Next Year">▼</button>
+            <span class="key-hint">Next: J</span>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button id="submit-btn" type="button">CHECK (Enter)</button>
+          <button id="skip-btn" type="button">SKIP</button>
+        </div>
+
+        <div id="feedback"></div>
+        <div id="auto-status"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+// =========================================================
+// 0. DEVICE DETECTION (MOBILE VS PC)
+// =========================================================
+function detectMobileDevice() {
+  const uaMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+  const coarsePointer = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+  const smallViewport = window.innerWidth <= 768;
+  return uaMobile || (coarsePointer && smallViewport);
+}
+
+function applyDeviceLayout() {
+  const mobile = detectMobileDevice();
+  document.body.classList.toggle("is-mobile", mobile);
+  document.body.classList.toggle("is-desktop", !mobile);
+  updateMetricsFromCSS();
+  renderAllWheels();
+}
+
+// =========================================================
+// 1. IDOL DATABASE
+// =========================================================
+const IDOLS = [
+  // EL7Z UP
+  {
+    name: "Kei",
+    gender: "female",
+    groups: ["Lovelyz", "EL7Z UP"],
+    img: "https://cdn.topstarnews.net/news/photo/202512/15911597_1809534_1349.jpg",
+    birthday: { month: 3, day: 20, year: 1995 }
+  },
+  {
+    name: "Yeeun",
+    gender: "female",
+    groups: ["CLC", "EL7Z UP"],
+    img: "https://i.pinimg.com/564x/0a/c0/c0/0ac0c0748ff86e583f2308fb4eaa827c.jpg",
+    birthday: { month: 8, day: 10, year: 1998 }
+  },
+  {
+    name: "Yeoreum",
+    gender: "female",
+    groups: ["WJSN", "EL7Z UP"],
+    img: "https://i.pinimg.com/564x/11/3e/85/113e853524474c216f0b672fd1de333f.jpg",
+    birthday: { month: 1, day: 10, year: 1999 }
+  },
+  {
+    name: "Yeonhee",
+    gender: "female",
+    groups: ["Rocket Punch", "EL7Z UP"],
+    img: "https://6.soompi.io/wp-content/uploads/image/20231025133718_Yeonhee.jpg?s=900x600&e=t",
+    birthday: { month: 12, day: 6, year: 2000 }
+  },
+  {
+    name: "Nana",
+    gender: "female",
+    groups: ["WOOAH", "EL7Z UP"],
+    img: "https://i.pinimg.com/736x/3a/c6/71/3ac671e30f85c4eb91781d5897e468b5.jpg",
+    birthday: { month: 3, day: 9, year: 2001 }
+  },
+  {
+    name: "Hwiseo",
+    gender: "female",
+    groups: ["H1-KEY", "EL7Z UP"],
+    img: "https://i.redd.it/250219-h1-key-instagram-update-hwiseo-v0-x5q9af4k64ke1.jpg?width=3200&format=pjpg&auto=webp&s=4378eec2e9990d3f18322dde0dd6ccebe362dc14",
+    birthday: { month: 7, day: 31, year: 2002 }
+  },
+  {
+    name: "Yuki",
+    gender: "female",
+    groups: ["PURPLE KISS", "EL7Z UP"],
+    img: "https://i.pinimg.com/736x/6b/43/4b/6b434bad547e87b6f8f3cceefcd0fedb.jpg",
+    birthday: { month: 11, day: 6, year: 2002 }
+  },
+
+  // Weeekly
+  {
+    name: "Soojin",
+    gender: "female",
+    groups: ["Weeekly"],
+    img: "https://i.redd.it/bixznvf3gej81.jpg",
+    birthday: { month: 12, day: 12, year: 2001 }
+  },
+  {
+    name: "Swan / Jiyoon",
+    gender: "female",
+    groups: ["Weeekly"],
+    img: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSgzCuzjA-1u9Jwhv23roky3-nxgW2IpV8e_1wukhv3mHI6UcFqX5g1_NNp&s=10",
+    birthday: { month: 3, day: 2, year: 2002 }
+  },
+  {
+    name: "Monday / Lunedi",
+    gender: "female",
+    groups: ["Weeekly", "Soloist"],
+    img: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRxBtMcP8j5gFUT-q3IcqDmbNc6DasftJLgfi7yp3FHhVdeRK8EXdxDb1I&s=10",
+    birthday: { month: 5, day: 10, year: 2002 }
+  },
+  {
+    name: "Soeun",
+    gender: "female",
+    groups: ["Weeekly"],
+    img: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS1UwA6L3oJ8h8nfApZ48Uhz6gyzh5sifedviOIxJdtlREIB2Q-r7tYtEoz&s=10",
+    birthday: { month: 10, day: 26, year: 2002 }
+  },
+  {
+    name: "Jaehee",
+    gender: "female",
+    groups: ["Weeekly"],
+    img: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRHFAbIlN2IQ-Pl-IYvO5ThfG3_eaGWVqo2SClKbwdmAOhl3cLPv8Btl2E&s=10",
+    birthday: { month: 3, day: 18, year: 2004 }
+  },
+  {
+    name: "Jihan",
+    gender: "female",
+    groups: ["Weeekly"],
+    img: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRDp93ENdRsFusoHXrk8NuIfoE6dJNsstQws8r_v6q1Bxe4fgm90zjcRgaS&s=10",
+    birthday: { month: 7, day: 12, year: 2004 }
+  },
+  {
+    name: "Zoa",
+    gender: "female",
+    groups: ["Weeekly"],
+    img: "https://i.pinimg.com/736x/ce/1d/86/ce1d86e9d4047c17c6f4f73e4e4d7cb5.jpg",
+    birthday: { month: 5, day: 31, year: 2005 }
+  },
+
+  // ODD YOUTH
+  {
+    name: "Maika",
+    gender: "female",
+    groups: ["ODD YOUTH"],
+    img: "https://i.redd.it/odd-youth-maika-v0-fouj7cjrzs3g1.jpg?width=1440&format=pjpg&auto=webp&s=b502c2bdbbea8921cbe605cbaf6a4fc5ae0643ff",
+    birthday: { month: 2, day: 16, year: 2005 }
+  },
+  {
+    name: "Myah",
+    gender: "female",
+    groups: ["ODD YOUTH"],
+    img: "https://cdn.kpopping.com/kpics/2026/09/1789228086665-mjpzra-0.webp",
+    birthday: { month: 6, day: 19, year: 2006 }
+  },
+  {
+    name: "Kanie",
+    gender: "female",
+    groups: ["ODD YOUTH"],
+    img: "https://cdn.kpopping.com/kpics/2026/07/1782920361303-au3o6l-0.jpg",
+    birthday: { month: 7, day: 28, year: 2007 }
+  },
+  {
+    name: "Summer",
+    gender: "female",
+    groups: ["ODD YOUTH"],
+    img: "https://legacy.kpopping.com/1f/5/250611-ODD-YOUTH-Twitter-Update-with-SUMMER-documents-1.jpeg",
+    birthday: { month: 9, day: 23, year: 2007 }
+  },
+  {
+    name: "Yeeum",
+    gender: "female",
+    groups: ["ODD YOUTH"],
+    img: "https://preview.redd.it/alyxs7z1ex6h1.jpg?width=640&crop=smart&auto=webp&s=ddf4d876dbd63820e77afe0bff83b8423e532a6b",
+    birthday: { month: 12, day: 27, year: 2007 }
+  },
+
+  // LIGHTSUM
+  {
+    name: "Sangah",
+    gender: "female",
+    groups: ["LIGHTSUM"],
+    img: "https://cdn.kpopping.com/idols/Sangah/_live/profile_1788998605872_8969e342-8a07-4d2f-afa7-31bd68dcff1d.png",
+    birthday: { month: 9, day: 4, year: 2002 }
+  },
+  {
+    name: "Chowon",
+    gender: "female",
+    groups: ["LIGHTSUM"],
+    img: "https://i.redd.it/x6phptf2v9bg1.jpg",
+    birthday: { month: 9, day: 16, year: 2002 }
+  },
+  {
+    name: "Nayoung",
+    gender: "female",
+    groups: ["LIGHTSUM"],
+    img: "https://legacy.kpopping.com/67/1/241003-LIGHTSUM-Twitter-Update-with-NAYOUNG-documents-3.jpeg",
+    birthday: { month: 11, day: 30, year: 2002 }
+  },
+  {
+    name: "Hina",
+    gender: "female",
+    groups: ["LIGHTSUM"],
+    img: "https://legacy.kpopping.com/91/4/240221-LIGHTSUM-Twitter-X-update-with-Hina-documents-1.jpeg",
+    birthday: { month: 4, day: 7, year: 2003 }
+  },
+  {
+    name: "Juhyeon",
+    gender: "female",
+    groups: ["LIGHTSUM"],
+    img: "https://preview.redd.it/220525-lightsum-twitter-update-juhyeon-i-was-so-so-happy-v0-vmwyfzt1ik191.jpg?width=640&crop=smart&auto=webp&s=e7001925847f94e1f63b2d6a52cd531db85e79a4",
+    birthday: { month: 4, day: 8, year: 2004 }
+  },
+  {
+    name: "Yujeong",
+    gender: "female",
+    groups: ["LIGHTSUM"],
+    img: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTUQjbikxMxczIK4X4E77azyKtJfKxagm6fCilZuIR5uduIvRug7QOtObI&s=10",
+    birthday: { month: 6, day: 14, year: 2004 }
+  },
+  {
+    name: "Huiyeon",
+    gender: "female",
+    groups: ["LIGHTSUM"],
+    img: "https://i.pinimg.com/736x/2d/40/fc/2d40fc8d73bbf0eac75627cc8027b7f1.jpg",
+    birthday: { month: 8, day: 1, year: 2005 }
+  },
+  {
+    name: "Jian",
+    gender: "female",
+    groups: ["LIGHTSUM"],
+    img: "https://i.pinimg.com/736x/03/57/79/035779e648601c66f3eb454c1aa23d47.jpg",
+    birthday: { month: 11, day: 4, year: 2006 }
+  },
+
+  // UNCHILD
+  {
+    name: "Yeeun",
+    gender: "female",
+    groups: ["UNCHILD"],
+    img: "https://cdn.kpopping.com/kpics/2026/06/1782349037603-t6q2a8-0.jpg",
+    birthday: { month: 12, day: 21, year: 2006 }
+  },
+  {
+    name: "Heekie",
+    gender: "female",
+    groups: ["UNCHILD"],
+    img: "https://cdn.kpopping.com/idols/heekie/profile.jpg?v=1776050216343",
+    birthday: { month: 3, day: 17, year: 2007 }
+  },
+  {
+    name: "Tina",
+    gender: "female",
+    groups: ["UNCHILD"],
+    img: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT8f_h26ljAcOJt-_nSIaMs7o43K22EwIWB_bABuRxGJ_tqmbO-05A0y1Hf&s=10",
+    birthday: { month: 3, day: 9, year: 2008 }
+  },
+  {
+    name: "Ako",
+    gender: "female",
+    groups: ["UNCHILD"],
+    img: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQIqb48eZ0CrqboCaDn9pB8C6JIoXMIwrOZIUL8cJX3pWlL3H1dRjBYcFKY&s=10",
+    birthday: { month: 7, day: 8, year: 2008 }
+  },
+  {
+    name: "Evon",
+    gender: "female",
+    groups: ["UNCHILD"],
+    img: "https://cdn.kpopping.com/kpics/2026/07/1785313998234-d8tagz-0.jpg",
+    birthday: { month: 7, day: 11, year: 2008 }
+  },
+  {
+    name: "Haeun",
+    gender: "female",
+    groups: ["UNCHILD"],
+    img: "https://cdn.kpopping.com/kpics/2026/04/1776749919545-12xivy-0.jpg",
+    birthday: { month: 1, day: 16, year: 2009 }
+  },
+
+  // PURPLE KISS (Yuki is already above)
+  {
+    name: "Jieun",
+    gender: "female",
+    groups: ["PURPLE KISS"],
+    img: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRoITaAGVZqN9j660TWLV0ihmv4dAH_GRVsQJQSU4CFIg&s",
+    birthday: { month: 9, day: 4, year: 1997 }
+  },
+  {
+    name: "Goeun",
+    gender: "female",
+    groups: ["PURPLE KISS"],
+    img: "https://i.pinimg.com/736x/0a/dc/5f/0adc5f2c85efeeee64c617fc221276f1.jpg",
+    birthday: { month: 9, day: 3, year: 1999 }
+  },
+  {
+    name: "Dosie",
+    gender: "female",
+    groups: ["PURPLE KISS"],
+    img: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ8ShX-KBIrcebDwDZV6H9tRRjle2A2aI14oCGbPd1f8Zx4P06LaBt6OgQ&s=10",
+    birthday: { month: 2, day: 11, year: 2000 }
+  },
+  {
+    name: "Ireh",
+    gender: "female",
+    groups: ["PURPLE KISS"],
+    img: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT-369MmKJI6Sm6_C_0BX_0AukqT1p7sSArVnzfCfhrxcPSXYWonIqLGzIj&s=10",
+    birthday: { month: 4, day: 30, year: 2002 }
+  },
+  {
+    name: "Chaein",
+    gender: "female",
+    groups: ["PURPLE KISS"],
+    img: "https://legacy.kpopping.com/38/0/240829-PURPLE-KISS-Twitter-Update-with-CHAEIN-documents-1.jpeg",
+    birthday: { month: 12, day: 5, year: 2002 }
+  },
+  {
+    name: "Swan",
+    gender: "female",
+    groups: ["PURPLE KISS"],
+    img: "https://cdn.kpopping.com/kpics/2026/06/1782437370388-5xslwv-0.jpg",
+    birthday: { month: 7, day: 11, year: 2003 }
+  }
+];
+
+// =========================================================
+// 2. CALENDAR & DYNAMIC DAY LOGIC (1970 - 2020 + FEB 29)
+// =========================================================
+const MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December"
+];
+const YEARS = Array.from({ length: 2020 - 1970 + 1 }, (_, i) => 1970 + i);
+
+const isLeapYear = (year) => (year % 4 === 0 && year % 100 !== 0) || (year % 400 === 0);
+
+function getDaysInMonth(month1Based, year) {
+  if (month1Based === 2) return isLeapYear(year) ? 29 : 28;
+  if ([4, 6, 9, 11].includes(month1Based)) return 30;
+  return 31;
+}
+
+function getDaysArray() {
+  const maxDay = getDaysInMonth(idxM + 1, YEARS[idxY]);
+  return Array.from({ length: maxDay }, (_, i) => i + 1);
+}
+
+let idxM = 0; // January
+let idxD = 0; // 1
+let idxY = YEARS.indexOf(2000); // 2000
+
+const wrap = (n, len) => ((n % len) + len) % len;
+
+function clampDayToCurrentMonth() {
+  const days = getDaysArray();
+  if (idxD >= days.length) idxD = days.length - 1;
+}
+
+function resetWheelsToJan1_2000() {
+  idxM = 0;
+  idxD = 0;
+  const y2000 = YEARS.indexOf(2000);
+  idxY = y2000 >= 0 ? y2000 : 0;
+  renderAllWheels();
+}
+
+// =========================================================
+// 3. SOUND EFFECTS (MYINSTANTS RESOLVER + SYNTH FALLBACK) & GLOW
+// =========================================================
+const SOUND_SOURCES = {
+  newIdol: "https://www.myinstants.com/en/instant/fairy-dust-twinkle-27466/",
+  correct: "https://www.myinstants.com/en/instant/correct-sfx-37351/",
+  wrong:   "https://www.myinstants.com/en/instant/yo-failed-28800/"
+};
+
+const resolvedAudioUrls = {};
+let audioCtx = null;
+
+function getAudioContext() {
+  if (!audioCtx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) audioCtx = new Ctx();
+  }
+  if (audioCtx && audioCtx.state === "suspended") {
+    audioCtx.resume().catch(() => {});
+  }
+  return audioCtx;
+}
+
+async function resolveMyInstantsMp3(pageUrl) {
+  try {
+    const res = await fetch(pageUrl, { mode: "cors" });
+    if (!res.ok) return null;
+    const html = await res.text();
+    const match = html.match(/\/media\/sounds\/[^"'?\s]+\.mp3/i);
+    if (!match) return null;
+    return new URL(match[0], pageUrl).href;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function prepareSounds() {
+  for (const [key, pageUrl] of Object.entries(SOUND_SOURCES)) {
+    const mp3Url = await resolveMyInstantsMp3(pageUrl);
+    if (mp3Url) resolvedAudioUrls[key] = mp3Url;
+  }
+}
+
+function playFallbackTone(type) {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  if (type === "newIdol") {
+    [1046.5, 1318.5, 1567.98, 2093].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + i * 0.065);
+      gain.gain.setValueAtTime(0.001, now + i * 0.065);
+      gain.gain.exponentialRampToValueAtTime(0.08, now + i * 0.065 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.065 + 0.28);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.065);
+      osc.stop(now + i * 0.065 + 0.3);
+    });
+  } else if (type === "correct") {
+    [523.25, 659.25, 783.99].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq, now + i * 0.08);
+      gain.gain.setValueAtTime(0.11, now + i * 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.08 + 0.22);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.08);
+      osc.stop(now + i * 0.08 + 0.24);
+    });
+  } else if (type === "wrong") {
+    [240, 175].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(freq, now + i * 0.14);
+      gain.gain.setValueAtTime(0.09, now + i * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.14 + 0.24);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.14);
+      osc.stop(now + i * 0.14 + 0.26);
+    });
+  }
+}
+
+function playSoundEffect(type, onAudioEnd) {
+  const url = resolvedAudioUrls[type];
+  let finished = false;
+  const done = () => {
+    if (finished) return;
+    finished = true;
+    if (typeof onAudioEnd === "function") onAudioEnd();
+  };
+
+  if (url) {
+    const audio = new Audio(url);
+    audio.volume = 0.85;
+    audio.addEventListener("ended", done, { once: true });
+    audio.addEventListener("error", () => {
+      playFallbackTone(type);
+      setTimeout(done, 700);
+    }, { once: true });
+    audio.play().catch(() => {
+      playFallbackTone(type);
+      setTimeout(done, 700);
+    });
+    return audio;
+  }
+
+  playFallbackTone(type);
+  setTimeout(done, type === "newIdol" ? 950 : 550);
+  return null;
+}
+
+let glowCleanupTimer = null;
+
+function triggerNewIdolGlowAndSound() {
+  const imgEl = document.getElementById("idol-img");
+  if (!imgEl || !currentIdol) return;
+
+  if (glowCleanupTimer) {
+    clearTimeout(glowCleanupTimer);
+    glowCleanupTimer = null;
+  }
+
+  imgEl.classList.remove("new-idol-glow", "new-idol-glow-hold");
+  void imgEl.offsetWidth;
+  imgEl.classList.add("new-idol-glow", "new-idol-glow-hold");
+
+  let audioEnded = false;
+  let minGlowElapsed = false;
+
+  const tryStopHoldGlow = () => {
+    if (audioEnded && minGlowElapsed) {
+      imgEl.classList.remove("new-idol-glow-hold");
+      glowCleanupTimer = setTimeout(() => {
+        imgEl.classList.remove("new-idol-glow");
+      }, 300);
+    }
+  };
+
+  glowCleanupTimer = setTimeout(() => {
+    minGlowElapsed = true;
+    tryStopHoldGlow();
+  }, 900);
+
+  playSoundEffect("newIdol", () => {
+    audioEnded = true;
+    tryStopHoldGlow();
+  });
+}
+
+// =========================================================
+// 4. SMOOTH SLIDING WHEEL RENDERER
+// =========================================================
+let ROW_H = 44;
+let WHEEL_H = 150;
+let CENTER_TOP = (WHEEL_H - ROW_H) / 2;
+
+function updateMetricsFromCSS() {
+  const styles = getComputedStyle(document.body);
+  ROW_H = parseFloat(styles.getPropertyValue("--row-h")) || 44;
+  WHEEL_H = parseFloat(styles.getPropertyValue("--wheel-h")) || 150;
+  CENTER_TOP = (WHEEL_H - ROW_H) / 2;
+}
+
+const wheelState = {
+  m: { animId: null },
+  d: { animId: null },
+  y: { animId: null }
+};
+
+function getListForWheel(type) {
+  if (type === "m") return MONTHS;
+  if (type === "d") return getDaysArray();
+  return YEARS;
+}
+
+function getIndexForWheel(type) {
+  if (type === "m") return idxM;
+  if (type === "d") return idxD;
+  return idxY;
+}
+
+function setIndexForWheel(type, nextIdx) {
+  if (type === "m") idxM = nextIdx;
+  if (type === "d") idxD = nextIdx;
+  if (type === "y") idxY = nextIdx;
+}
+
+function renderWheelTrack(type, extraOffsetPx = 0) {
+  const list = getListForWheel(type);
+  const currIdx = getIndexForWheel(type);
+  const track = document.getElementById(`track-${type}`);
+
+  const offsets = [-2, -1, 0, 1, 2];
+  track.innerHTML = "";
+
+  offsets.forEach((rel) => {
+    const itemIdx = wrap(currIdx + rel, list.length);
+    const el = document.createElement("div");
+    el.className = "wheel-item" + (rel === 0 ? " center" : "");
+    el.textContent = list[itemIdx];
+    track.appendChild(el);
+  });
+
+  const baseTranslate = CENTER_TOP - 2 * ROW_H;
+  track.style.transform = `translateY(${baseTranslate + extraOffsetPx}px)`;
+}
+
+function stepWheel(type, dir) {
+  const list = getListForWheel(type);
+  const currIdx = getIndexForWheel(type);
+  const nextIdx = wrap(currIdx + dir, list.length);
+
+  setIndexForWheel(type, nextIdx);
+  if (type === "m" || type === "y") clampDayToCurrentMonth();
+
+  const state = wheelState[type];
+  if (state.animId) cancelAnimationFrame(state.animId);
+
+  const startOffset = dir * ROW_H;
+  const duration = 130;
+  const startTime = performance.now();
+
+  function animate(now) {
+    const t = Math.min((now - startTime) / duration, 1);
+    const eased = 1 - Math.pow(1 - t, 3);
+    renderWheelTrack(type, startOffset * (1 - eased));
+
+    if (t < 1) {
+      state.animId = requestAnimationFrame(animate);
+    } else {
+      state.animId = null;
+      renderAllWheels();
+    }
+  }
+
+  state.animId = requestAnimationFrame(animate);
+}
+
+function renderAllWheels() {
+  renderWheelTrack("m", 0);
+  renderWheelTrack("d", 0);
+  renderWheelTrack("y", 0);
+}
+
+// =========================================================
+// 5. AUTO-GROUPED ROSTER SIDEBAR (GENDER LISTS + SCROLL SAVE + SEARCH)
+// =========================================================
+const activeIdolIndices = new Set();
+const allMemberCheckboxes = [];
+const allGroupCheckboxes = [];
+
+let activeGenderList = "female";
+const genderScrollPositions = {
+  female: 0,
+  male: 0
+};
+
+function getIdolIndicesByGender(gender) {
+  const indices = [];
+  IDOLS.forEach((idol, idx) => {
+    if (idol.gender === gender) indices.push(idx);
+  });
+  return indices;
+}
+
+function updateRosterActionButtons() {
+  const switchBtn = document.getElementById("switch-gender-view");
+  const genderToggleBtn = document.getElementById("toggle-gender-group");
+  const allToggleBtn = document.getElementById("toggle-all-roster");
+
+  const isMaleView = activeGenderList === "male";
+  switchBtn.textContent = isMaleView ? "LIST: MALE" : "LIST: FEMALE";
+  switchBtn.classList.toggle("male-active", isMaleView);
+  switchBtn.classList.toggle("female-active", !isMaleView);
+
+  const genderPool = getIdolIndicesByGender(activeGenderList);
+  const anyGenderEnabled = genderPool.some((idx) => activeIdolIndices.has(idx));
+  const genderUpper = activeGenderList.toUpperCase();
+  genderToggleBtn.textContent = anyGenderEnabled
+    ? `DISABLE ALL ${genderUpper}`
+    : `ENABLE ALL ${genderUpper}`;
+
+  const anyTotalEnabled = activeIdolIndices.size > 0;
+  allToggleBtn.textContent = anyTotalEnabled ? "DISABLE ALL" : "ENABLE ALL";
+}
+
+function applyRosterSearchFilter() {
+  const query = document.getElementById("roster-search").value.trim().toLowerCase();
+  const groupBoxes = document.querySelectorAll("#roster-tree .group-box");
+  let visibleGroupCount = 0;
+
+  groupBoxes.forEach((box) => {
+    const groupName = (box.dataset.groupName || "").toLowerCase();
+    const groupMatches = !query || groupName.includes(query);
+    const memberItems = box.querySelectorAll(".member-item");
+    let matchingMemberCount = 0;
+
+    memberItems.forEach((mItem) => {
+      const memberName = (mItem.dataset.memberName || "").toLowerCase();
+      const memberMatches = !query || groupMatches || memberName.includes(query);
+      mItem.classList.toggle("hidden-match", !memberMatches);
+      if (memberMatches) matchingMemberCount++;
+    });
+
+    const showBox = groupMatches || matchingMemberCount > 0;
+    box.classList.toggle("hidden-match", !showBox);
+    if (showBox) visibleGroupCount++;
+  });
+
+  document.getElementById("roster-empty").style.display = visibleGroupCount === 0 ? "block" : "none";
+}
+
+function syncPoolAfterRosterChange() {
+  updateRosterActionButtons();
+  if (!currentIdol || !activeIdolIndices.has(IDOLS.indexOf(currentIdol))) {
+    nextIdol();
+  }
+}
+
+function setAllRosterEnabled(enabled) {
+  activeIdolIndices.clear();
+  if (enabled) {
+    IDOLS.forEach((_, idx) => activeIdolIndices.add(idx));
+  }
+  allMemberCheckboxes.forEach((cb) => { cb.checked = enabled; });
+  allGroupCheckboxes.forEach((cb) => { cb.checked = enabled; });
+  syncPoolAfterRosterChange();
+}
+
+function setGenderEnabled(gender, enabled) {
+  const targetSet = new Set(getIdolIndicesByGender(gender));
+  targetSet.forEach((idx) => {
+    if (enabled) {
+      activeIdolIndices.add(idx);
+    } else {
+      activeIdolIndices.delete(idx);
+    }
+  });
+
+  allMemberCheckboxes.forEach((cb) => {
+    const idx = Number(cb.dataset.idolIdx);
+    if (targetSet.has(idx)) cb.checked = enabled;
+  });
+
+  allGroupCheckboxes.forEach((cb) => {
+    const gIndices = (cb.dataset.groupMemberIndices || "")
+      .split(",")
+      .filter(Boolean)
+      .map(Number);
+    if (gIndices.length > 0 && gIndices.every((idx) => targetSet.has(idx))) {
+      cb.checked = enabled;
+    }
+  });
+
+  syncPoolAfterRosterChange();
+}
+
+function renderRosterTreeForActiveGender() {
+  const tree = document.getElementById("roster-tree");
+  tree.innerHTML = "";
+  allMemberCheckboxes.length = 0;
+  allGroupCheckboxes.length = 0;
+
+  const groupMap = new Map();
+  IDOLS.forEach((idol, idx) => {
+    if (idol.gender !== activeGenderList) return;
+    idol.groups.forEach((gName) => {
+      if (!groupMap.has(gName)) groupMap.set(gName, []);
+      groupMap.get(gName).push(idx);
+    });
+  });
+
+  const sortedGroups = Array.from(groupMap.entries()).sort((a, b) =>
+    a[0].localeCompare(b[0], undefined, { sensitivity: "base" })
+  );
+
+  const checkboxesByIdol = IDOLS.map(() => []);
+  const groupSyncFns = [];
+
+  sortedGroups.forEach(([gName, memberIndices]) => {
+    const box = document.createElement("div");
+    box.className = "group-box";
+    box.dataset.groupName = gName;
+
+    const header = document.createElement("label");
+    header.className = "group-header";
+    const gCheck = document.createElement("input");
+    gCheck.type = "checkbox";
+    gCheck.checked = memberIndices.every((idx) => activeIdolIndices.has(idx));
+    gCheck.dataset.groupMemberIndices = memberIndices.join(",");
+    allGroupCheckboxes.push(gCheck);
+    header.append(gCheck, ` ${gName}`);
+
+    const mList = document.createElement("div");
+    mList.className = "member-list";
+
+    memberIndices.forEach((idolIdx) => {
+      const idol = IDOLS[idolIdx];
+      const mLabel = document.createElement("label");
+      mLabel.className = "member-item";
+      mLabel.dataset.memberName = idol.name;
+      const mCheck = document.createElement("input");
+      mCheck.type = "checkbox";
+      mCheck.checked = activeIdolIndices.has(idolIdx);
+      mCheck.dataset.idolIdx = String(idolIdx);
+
+      checkboxesByIdol[idolIdx].push(mCheck);
+      allMemberCheckboxes.push(mCheck);
+
+      mCheck.addEventListener("change", () => {
+        if (mCheck.checked) {
+          activeIdolIndices.add(idolIdx);
+        } else {
+          activeIdolIndices.delete(idolIdx);
+        }
+        checkboxesByIdol[idolIdx].forEach((cb) => { cb.checked = mCheck.checked; });
+        groupSyncFns.forEach((fn) => fn());
+        syncPoolAfterRosterChange();
+      });
+
+      mLabel.append(mCheck, ` ${idol.name}`);
+      mList.appendChild(mLabel);
+    });
+
+    const syncGroupHeader = () => {
+      gCheck.checked = memberIndices.every((idx) => activeIdolIndices.has(idx));
+    };
+    groupSyncFns.push(syncGroupHeader);
+
+    gCheck.addEventListener("change", () => {
+      memberIndices.forEach((idolIdx) => {
+        if (gCheck.checked) {
+          activeIdolIndices.add(idolIdx);
+        } else {
+          activeIdolIndices.delete(idolIdx);
+        }
+        checkboxesByIdol[idolIdx].forEach((cb) => { cb.checked = gCheck.checked; });
+      });
+      groupSyncFns.forEach((fn) => fn());
+      syncPoolAfterRosterChange();
+    });
+
+    box.append(header, mList);
+    tree.appendChild(box);
+  });
+
+  updateRosterActionButtons();
+  applyRosterSearchFilter();
+}
+
+function switchGenderList() {
+  const sidebar = document.getElementById("sidebar");
+  genderScrollPositions[activeGenderList] = sidebar.scrollTop;
+
+  activeGenderList = activeGenderList === "female" ? "male" : "female";
+  renderRosterTreeForActiveGender();
+
+  requestAnimationFrame(() => {
+    sidebar.scrollTop = genderScrollPositions[activeGenderList] || 0;
+  });
+}
+
+function initRoster() {
+  activeIdolIndices.clear();
+  IDOLS.forEach((_, idx) => activeIdolIndices.add(idx));
+  renderRosterTreeForActiveGender();
+}
+
+// =========================================================
+// 6. GAMEPLAY LOOP, TWO-STEP ENTER, FLASH & MODES
+// =========================================================
+let currentIdol = null;
+let streak = 0;
+let awaitingNext = false;
+
+let resetDateOnNewIdol = false;
+let autoNextEnabled = false;
+let unlimitedSkipsEnabled = true;
+let namelessEnabled = false;
+
+let autoNextTimer = null;
+let countdownInterval = null;
+let flashTimeout = null;
+
+function syncIdolIdentityVisibility() {
+  const nameEl = document.getElementById("idol-name");
+  const groupEl = document.getElementById("idol-group");
+  const shouldHide = namelessEnabled && currentIdol && !awaitingNext;
+  nameEl.classList.toggle("hidden-text", shouldHide);
+  groupEl.classList.toggle("hidden-text", shouldHide);
+}
+
+function syncMobileArrowsDisabledState() {
+  document.querySelectorAll(".mobile-arrow-btn").forEach((btn) => {
+    btn.disabled = awaitingNext || !currentIdol;
+  });
+}
+
+function clearAutoNextTimers() {
+  if (autoNextTimer) {
+    clearTimeout(autoNextTimer);
+    autoNextTimer = null;
+  }
+  if (countdownInterval) {
+    clearInterval(countdownInterval);
+    countdownInterval = null;
+  }
+  document.getElementById("auto-status").textContent = "";
+}
+
+function triggerScreenFlash(type) {
+  const overlay = document.getElementById("flash-overlay");
+  overlay.classList.remove("flash-correct", "flash-wrong");
+  void overlay.offsetWidth;
+  overlay.classList.add(type === "correct" ? "flash-correct" : "flash-wrong");
+
+  if (flashTimeout) clearTimeout(flashTimeout);
+  flashTimeout = setTimeout(() => {
+    overlay.classList.remove("flash-correct", "flash-wrong");
+  }, 320);
+}
+
+function updateSubmitButtonLabel() {
+  const btn = document.getElementById("submit-btn");
+  btn.textContent = awaitingNext ? "NEXT IDOL (Enter)" : "CHECK (Enter)";
+}
+
+function nextIdol(options = {}) {
+  const { silent = false } = options;
+  clearAutoNextTimers();
+  awaitingNext = false;
+  updateSubmitButtonLabel();
+  syncMobileArrowsDisabledState();
+
+  const pool = Array.from(activeIdolIndices);
+  const feedback = document.getElementById("feedback");
+  const imgEl = document.getElementById("idol-img");
+
+  if (pool.length === 0) {
+    document.getElementById("idol-name").textContent = "No idols selected!";
+    document.getElementById("idol-group").textContent = "Check at least 1 member on the left";
+    imgEl.removeAttribute("src");
+    imgEl.style.visibility = "hidden";
+    imgEl.classList.remove("new-idol-glow", "new-idol-glow-hold");
+    currentIdol = null;
+    syncIdolIdentityVisibility();
+    syncMobileArrowsDisabledState();
+    return;
+  }
+
+  let pickedIdx;
+  if (pool.length === 1) {
+    pickedIdx = pool[0];
+  } else {
+    const candidates = pool.filter((idx) => currentIdol && IDOLS[idx] !== currentIdol);
+    const source = candidates.length > 0 ? candidates : pool;
+    pickedIdx = source[Math.floor(Math.random() * source.length)];
+  }
+
+  currentIdol = IDOLS[pickedIdx];
+  imgEl.style.visibility = "visible";
+  imgEl.src = currentIdol.img;
+  document.getElementById("idol-name").textContent = currentIdol.name;
+  document.getElementById("idol-group").textContent = currentIdol.groups.join(", ");
+  feedback.textContent = "";
+
+  if (resetDateOnNewIdol) {
+    resetWheelsToJan1_2000();
+  }
+
+  syncIdolIdentityVisibility();
+  if (!silent) {
+    triggerNewIdolGlowAndSound();
+  }
+}
+
+function startFiveSecondAutoNext() {
+  clearAutoNextTimers();
+  let remaining = 5;
+  const statusEl = document.getElementById("auto-status");
+  statusEl.textContent = `Auto-next in ${remaining}s... (or press Enter)`;
+
+  countdownInterval = setInterval(() => {
+    remaining--;
+    if (remaining > 0) {
+      statusEl.textContent = `Auto-next in ${remaining}s... (or press Enter)`;
+    }
+  }, 1000);
+
+  autoNextTimer = setTimeout(() => {
+    nextIdol();
+  }, 5000);
+}
+
+function revealResult() {
+  if (!currentIdol) return;
+  const days = getDaysArray();
+  const pickedM = idxM + 1;
+  const pickedD = days[idxD];
+  const pickedY = YEARS[idxY];
+  const ans = currentIdol.birthday;
+  const feedback = document.getElementById("feedback");
+
+  const isCorrect = (pickedM === ans.month && pickedD === ans.day && pickedY === ans.year);
+
+  if (isCorrect) {
+    streak++;
+    document.getElementById("streak").textContent = streak;
+    feedback.style.color = "#4ade80";
+    feedback.textContent = `CORRECT! ${MONTHS[ans.month - 1]} ${ans.day}, ${ans.year}`;
+    triggerScreenFlash("correct");
+    playSoundEffect("correct");
+  } else {
+    streak = 0;
+    document.getElementById("streak").textContent = streak;
+    feedback.style.color = "#f87171";
+    feedback.textContent = `WRONG! Actual: ${MONTHS[ans.month - 1]} ${ans.day}, ${ans.year}`;
+    triggerScreenFlash("wrong");
+    playSoundEffect("wrong");
+  }
+
+  awaitingNext = true;
+  updateSubmitButtonLabel();
+  syncIdolIdentityVisibility();
+  syncMobileArrowsDisabledState();
+
+  if (autoNextEnabled) {
+    startFiveSecondAutoNext();
+  }
+}
+
+function handleEnterOrSubmit() {
+  getAudioContext();
+  if (!currentIdol) return;
+  if (awaitingNext) {
+    nextIdol();
+  } else {
+    revealResult();
+  }
+}
+
+function handleSkip() {
+  getAudioContext();
+  if (!unlimitedSkipsEnabled || !currentIdol) return;
+  nextIdol();
+}
+
+function toggleResetDate() {
+  resetDateOnNewIdol = !resetDateOnNewIdol;
+  const btn = document.getElementById("toggle-reset-date");
+  const label = document.getElementById("reset-date-label");
+  btn.classList.toggle("active", resetDateOnNewIdol);
+  label.textContent = resetDateOnNewIdol ? "ON" : "OFF";
+}
+
+function toggleAutoNext() {
+  autoNextEnabled = !autoNextEnabled;
+  const btn = document.getElementById("toggle-auto-next");
+  const label = document.getElementById("auto-next-label");
+  btn.classList.toggle("active", autoNextEnabled);
+  label.textContent = autoNextEnabled ? "ON" : "OFF";
+
+  if (awaitingNext) {
+    if (autoNextEnabled) {
+      startFiveSecondAutoNext();
+    } else {
+      clearAutoNextTimers();
+    }
+  }
+}
+
+function toggleUnlimitedSkips() {
+  unlimitedSkipsEnabled = !unlimitedSkipsEnabled;
+  const btn = document.getElementById("toggle-skips");
+  const label = document.getElementById("skips-label");
+  const skipBtn = document.getElementById("skip-btn");
+
+  btn.classList.toggle("active", unlimitedSkipsEnabled);
+  label.textContent = unlimitedSkipsEnabled ? "ON" : "OFF";
+  skipBtn.disabled = !unlimitedSkipsEnabled;
+}
+
+function toggleNameless() {
+  namelessEnabled = !namelessEnabled;
+  const btn = document.getElementById("toggle-nameless");
+  const label = document.getElementById("nameless-label");
+  btn.classList.toggle("active", namelessEnabled);
+  label.textContent = namelessEnabled ? "ON" : "OFF";
+  syncIdolIdentityVisibility();
+}
+
+// =========================================================
+// 7. CONTROLS (KEYBOARD + MOUSE WHEEL + TOUCH/MOBILE ARROWS)
+// =========================================================
+document.addEventListener("keydown", (e) => {
+  if (document.activeElement && document.activeElement.id === "roster-search") {
+    if (e.key === "Escape") {
+      document.getElementById("roster-search").value = "";
+      applyRosterSearchFilter();
+      document.getElementById("roster-search").blur();
+    }
+    return;
+  }
+
+  const key = e.key.toLowerCase();
+  if (!awaitingNext) {
+    if (key === "t") stepWheel("m", -1);
+    if (key === "g") stepWheel("m",  1);
+    if (key === "y") stepWheel("d", -1);
+    if (key === "h") stepWheel("d",  1);
+    if (key === "u") stepWheel("y", -1);
+    if (key === "j") stepWheel("y",  1);
+  }
+  if (key === "enter") {
+    e.preventDefault();
+    handleEnterOrSubmit();
+  }
+});
+
+["month", "day", "year"].forEach((unit, i) => {
+  const code = ["m", "d", "y"][i];
+  const wheelEl = document.getElementById(`wheel-${unit}`);
+
+  wheelEl.addEventListener("wheel", (e) => {
+    if (awaitingNext) return;
+    e.preventDefault();
+    stepWheel(code, e.deltaY > 0 ? 1 : -1);
+  });
+
+  let touchStartY = null;
+  let accumulatedDelta = 0;
+  const stepThreshold = 26;
+
+  wheelEl.addEventListener("touchstart", (e) => {
+    if (awaitingNext || !e.touches.length) return;
+    touchStartY = e.touches[0].clientY;
+    accumulatedDelta = 0;
+  }, { passive: true });
+
+  wheelEl.addEventListener("touchmove", (e) => {
+    if (awaitingNext || touchStartY === null || !e.touches.length) return;
+    e.preventDefault();
+    const currentY = e.touches[0].clientY;
+    const diff = currentY - touchStartY;
+    touchStartY = currentY;
+    accumulatedDelta += diff;
+
+    while (Math.abs(accumulatedDelta) >= stepThreshold) {
+      if (accumulatedDelta > 0) {
+        stepWheel(code, -1);
+        accumulatedDelta -= stepThreshold;
+      } else {
+        stepWheel(code, 1);
+        accumulatedDelta += stepThreshold;
+      }
+    }
+  }, { passive: false });
+
+  wheelEl.addEventListener("touchend", () => {
+    touchStartY = null;
+    accumulatedDelta = 0;
+  });
+});
+
+let holdTimeout = null;
+let holdInterval = null;
+
+function stopArrowHold() {
+  if (holdTimeout) {
+    clearTimeout(holdTimeout);
+    holdTimeout = null;
+  }
+  if (holdInterval) {
+    clearInterval(holdInterval);
+    holdInterval = null;
+  }
+}
+
+document.querySelectorAll(".mobile-arrow-btn").forEach((btn) => {
+  const wheelType = btn.dataset.wheel;
+  const dir = Number(btn.dataset.dir);
+
+  const startStep = (e) => {
+    e.preventDefault();
+    if (awaitingNext || !currentIdol) return;
+    stopArrowHold();
+    stepWheel(wheelType, dir);
+
+    holdTimeout = setTimeout(() => {
+      holdInterval = setInterval(() => {
+        if (awaitingNext || !currentIdol) {
+          stopArrowHold();
+          return;
+        }
+        stepWheel(wheelType, dir);
+      }, 95);
+    }, 320);
+  };
+
+  btn.addEventListener("pointerdown", startStep);
+  btn.addEventListener("pointerup", stopArrowHold);
+  btn.addEventListener("pointerleave", stopArrowHold);
+  btn.addEventListener("pointercancel", stopArrowHold);
+});
+
+document.addEventListener("pointerup", stopArrowHold);
+
+document.getElementById("sidebar").addEventListener("scroll", () => {
+  genderScrollPositions[activeGenderList] = document.getElementById("sidebar").scrollTop;
+}, { passive: true });
+
+document.getElementById("switch-gender-view").addEventListener("click", switchGenderList);
+document.getElementById("toggle-gender-group").addEventListener("click", () => {
+  const genderPool = getIdolIndicesByGender(activeGenderList);
+  const anyGenderEnabled = genderPool.some((idx) => activeIdolIndices.has(idx));
+  setGenderEnabled(activeGenderList, !anyGenderEnabled);
+});
+document.getElementById("toggle-all-roster").addEventListener("click", () => {
+  const anyEnabled = activeIdolIndices.size > 0;
+  setAllRosterEnabled(!anyEnabled);
+});
+document.getElementById("roster-search").addEventListener("input", applyRosterSearchFilter);
+
+document.getElementById("submit-btn").addEventListener("click", handleEnterOrSubmit);
+document.getElementById("skip-btn").addEventListener("click", handleSkip);
+document.getElementById("toggle-reset-date").addEventListener("click", toggleResetDate);
+document.getElementById("toggle-auto-next").addEventListener("click", toggleAutoNext);
+document.getElementById("toggle-skips").addEventListener("click", toggleUnlimitedSkips);
+document.getElementById("toggle-nameless").addEventListener("click", toggleNameless);
+
+window.addEventListener("resize", applyDeviceLayout);
+
+// Init
+initRoster();
+applyDeviceLayout();
+nextIdol({ silent: true });
+prepareSounds();
+</script>
+</body>
+</html>		
